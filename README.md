@@ -1,0 +1,209 @@
+# Expense Tracker (MERN)
+
+A full-stack personal expense tracker built with **MongoDB, Express.js, React and Node.js**.
+
+**Problem it solves:** students and young professionals often lose track of small daily spends (food, travel, recharges, subscriptions) and only notice at the end of the month that they went over budget. This app makes it quick to log expenses, see where the money goes by category, compare months, and get a clear warning when a monthly budget is close to being exceeded.
+
+![Dashboard](docs/screenshots/dashboard.jpg)
+
+---
+
+## Features
+
+- **Add, edit and delete expenses**: title, amount, category, date and an optional note.
+- **Monthly view**: switch months with ‹ › and see only that month's expenses.
+- **Search, filter and sort**: search by title (debounced, case-insensitive), filter by category, and sort by date or amount.
+- **Pagination**, handled on the server.
+- **Monthly budget**: set, edit or remove a budget per month. A progress bar turns green, amber (≥ 80%) or red (≥ 100%) and shows the amount left or over.
+- **Summary cards**: total spent, number of expenses and top category.
+- **Category breakdown**: spending per category with its percentage of the month.
+- **6-month trend chart**: a plain CSS bar chart with no chart library.
+- **Validation in two places**: instant checks in the form, plus strict validation on the server with per-field error messages shown next to the inputs.
+- **Error handling**: consistent JSON error format, 404s for unknown routes and ids, clear messages for malformed JSON and an unreachable backend, and toast notifications.
+- **Responsive layout** for desktop and mobile.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite 8, plain CSS |
+| Backend | Node.js (≥ 18), Express 5 |
+| Database | MongoDB with Mongoose 9 |
+| Testing | Node's built-in test runner (`node:test`), Supertest, mongodb-memory-server |
+| Dev tools | VS Code, **Code0 VS Code extension**, nodemon, Git/GitHub |
+
+## Architecture
+
+```
+React (Vite, :5173) ──fetch /api/*──► Express API (:5000) ──Mongoose──► MongoDB
+       │                                   │
+  components/ + hooks/            routes → validate middleware → controllers → models
+                                           └──────── errors ────────► errorHandler
+```
+
+```
+expense-tracker/
+├── server/
+│   ├── src/
+│   │   ├── app.js                 # Express app (routes + middleware), no listen(); used by tests
+│   │   ├── server.js              # Starts the server, connects to MongoDB, graceful shutdown
+│   │   ├── seed.js                # Sample data (npm run seed)
+│   │   ├── config/                # db connection, shared constants (categories)
+│   │   ├── models/                # Expense, Budget (Mongoose schemas + indexes)
+│   │   ├── routes/                # /api/expenses, /api/budgets
+│   │   ├── controllers/           # Request handlers, aggregation for the summary
+│   │   ├── middleware/            # validate.js (input validation), errorHandler.js
+│   │   └── utils/                 # ApiError, date helpers
+│   └── tests/api.test.js          # 19 API + database tests
+└── client/
+    └── src/
+        ├── App.jsx                # Page state: month, filters, page, editing item
+        ├── api/client.js          # fetch wrapper; converts error responses into ApiError
+        ├── hooks/useApi.js        # Data loading with loading/error state + AbortController
+        ├── components/            # ExpenseForm, ExpenseList, Filters, SummaryCards, charts…
+        └── utils/format.js        # Currency/date formatting (UTC-safe)
+```
+
+**Design decisions**
+
+- **`app.js` is separate from `server.js`**, so tests can import the app and call it with Supertest without opening a port.
+- **Validation lives in middleware.** It whitelists fields (unknown fields are dropped), trims text, rounds amounts to 2 decimals, and rejects impossible dates (e.g. `2026-02-30`) and future dates. The Mongoose schema enforces the same rules again as a second line of defence.
+- **Dates are stored at UTC midnight.** Month ranges and display formatting also use UTC, so an expense never shows up on the wrong day or in the wrong month because of the browser's time zone.
+- **The summary uses MongoDB aggregation** (`$group` by category and by month), so totals are calculated in the database rather than in JavaScript.
+- **Search input is escaped before it becomes a regex**, so input like `(party` is matched literally and can't break the query.
+- **`useApi` cancels stale requests** with `AbortController`. When you switch months quickly, an old slow response can't overwrite the new one.
+- **Indexes** on `date` and `{category, date}` match the most common queries.
+
+## REST API
+
+Base URL: `http://localhost:5000/api`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | API + database status |
+| GET | `/categories` | List of allowed categories |
+| GET | `/expenses?month=YYYY-MM&category=&search=&sort=&page=&limit=` | List with filters and pagination. `sort` is one of `date_desc`, `date_asc`, `amount_desc`, `amount_asc` |
+| GET | `/expenses/summary?month=YYYY-MM` | Total, count, by-category breakdown, budget status and 6-month trend |
+| GET | `/expenses/:id` | Get one expense |
+| POST | `/expenses` | Create `{ title, amount, category, date: "YYYY-MM-DD", note? }` |
+| PUT | `/expenses/:id` | Update (same body as create) |
+| DELETE | `/expenses/:id` | Delete (204) |
+| GET | `/budgets/:month` | Get a month's budget (or `null`) |
+| PUT | `/budgets/:month` | Create or update `{ limit }` |
+| DELETE | `/budgets/:month` | Remove the budget |
+
+Errors always use this shape:
+
+```json
+{ "error": { "message": "Validation failed", "details": { "amount": "Amount must be greater than 0" } } }
+```
+
+Status codes: `400` for validation errors, bad ids or malformed JSON; `404` for an unknown route or id; `500` for an unexpected error, which is logged on the server.
+
+## Setup and installation
+
+**Prerequisites:** Node.js 18+ and npm. MongoDB is **optional** for trying the app (see Option A).
+
+```bash
+git clone https://github.com/25mcmc34-kumarshivam/Expense-Tracker-Software-Developer-Intern-Frigga-Cloud.git
+cd Expense-Tracker-Software-Developer-Intern-Frigga-Cloud
+
+cd server && npm install
+cd ../client && npm install
+```
+
+## Running the application
+
+Open two terminals.
+
+### Option A: quick start, no MongoDB needed
+
+```bash
+# terminal 1
+cd server
+npm run dev:memory     # starts an in-memory MongoDB and loads sample data (not saved on exit)
+
+# terminal 2
+cd client
+npm run dev            # open http://localhost:5173
+```
+
+### Option B: with your own MongoDB (local or Atlas)
+
+```bash
+cd server
+cp .env.example .env   # then set MONGO_URI in .env
+npm run seed           # optional: load sample data (replaces existing data)
+npm run dev            # API on http://localhost:5000 (auto-restarts on change)
+```
+
+Then, in another terminal, `cd client && npm run dev`.
+
+| Script (server) | Purpose |
+|---|---|
+| `npm run dev` | Start the API with nodemon using `MONGO_URI` |
+| `npm run dev:memory` | Start the API with an in-memory DB and sample data |
+| `npm start` | Start the API (production) |
+| `npm run seed` | Load sample data into `MONGO_URI` |
+| `npm test` | Run the API test suite |
+
+| Script (client) | Purpose |
+|---|---|
+| `npm run dev` | Vite dev server; proxies `/api` to `localhost:5000` |
+| `npm run build` | Production build into `client/dist` |
+
+## Testing
+
+```bash
+cd server
+npm test
+```
+
+There are 19 tests, which run against a throwaway in-memory MongoDB. They cover:
+
+- **Create**: the record is saved in the DB; text is trimmed, the amount rounded and unknown fields dropped; missing or invalid fields return 400 with per-field details; future dates and malformed JSON are rejected.
+- **Read / update / delete**: a valid id works, an unknown id returns 404, an invalid id returns 400; a rejected update leaves the record unchanged; deleting twice returns 404.
+- **List**: month filter, category filter, case-insensitive search including special characters, sorting, pagination metadata, and invalid query parameters.
+- **Summary and budget**: category totals and percentages, budget over-spend (negative remaining), months with no data filled with 0, budget upsert without duplicates, and validation.
+
+**Manual end-to-end checks in the browser:** empty-form validation messages, adding an expense (summary, category breakdown and toast update), search, editing (row highlight, form pre-filled, amount updated), and deleting (totals recalculated).
+
+### Bugs found and fixed during testing
+
+1. **The expense list crashed with a blank page.** The first version of `useApi` returned `response.data`, which threw away the `pagination` object that `ExpenseList` reads. I fixed it by having the hook return the full response body, with each caller picking what it needs.
+2. **`npm --prefix server run dev:memory` tried to download an 880 MB MongoDB binary**, and `.env` was not loaded, when started from another folder. Both paths were resolved relative to the current working directory. They are now resolved relative to `server/src`.
+3. **The debounced search and the toast timer restarted on every parent render**, because new callback functions were created each render. Fixed with `useCallback`.
+4. **On small screens, clicking Edit did nothing visible**, because the form was off-screen. The form now scrolls into view when editing starts.
+
+## Known limitations
+
+- There's no user authentication: it is a single-user app, and all data is shared.
+- There's one currency (INR) and a fixed category list; custom categories are not supported.
+- Dates have day precision only (no time of day), and future-dated expenses are not allowed.
+- `dev:memory` data is lost when the server stops.
+- The frontend has no automated component tests; it was tested manually. Backend tests cover the API and database.
+- Deletion uses the browser's `confirm()` dialog, and there's no undo.
+
+## AI development experience: Code0
+
+> **TODO (Kumar): fill this section in from your own Code0 sessions.** The evaluators want 3–5 real activities. For each one, say what you asked Code0, how it helped, **what you checked yourself**, and the outcome. Remove this note when you're done.
+
+I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) during development to understand the codebase, trace data flow across files, and debug.
+
+### Tasks where Code0 was used
+
+| # | Task | How Code0 helped | What I verified myself | Outcome |
+|---|---|---|---|---|
+| 1 | _e.g. Understanding the request flow from route → validation → controller → model_ | _…_ | _…_ | _…_ |
+| 2 | _e.g. Debugging the blank-page crash in `ExpenseList` (pagination lost in `useApi`)_ | _…_ | _Reproduced it in the browser, checked the API response shape_ | _…_ |
+| 3 | _e.g. Writing / reviewing the MongoDB aggregation for the summary endpoint_ | _…_ | _Checked against the summary test with known totals_ | _…_ |
+| 4 | _e.g. Adding edge-case tests (invalid dates, regex special characters)_ | _…_ | _Ran `npm test`, all passing_ | _…_ |
+| 5 | _e.g. Refactoring callbacks with `useCallback` to stop timer resets_ | _…_ | _…_ | _…_ |
+
+### Takeaways
+
+_What worked well with Code0, where its suggestions had to be corrected, and any feedback on the tool._
+
+## License
+
+MIT

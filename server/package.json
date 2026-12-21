@@ -1,0 +1,32 @@
+{
+  "name": "expense-tracker-server",
+  "version": "1.0.0",
+  "description": "REST API for the Expense Tracker (Express + MongoDB)",
+  "main": "src/server.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "dev:memory": "node -e \"process.env.USE_MEMORY_DB='true';require('./src/server.js')\"",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
+    "seed": "node src/seed.js"
+  },
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.6"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^12.1.0",
+    "nodemon": "^3.1.14",
+    "supertest": "^7.3.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
