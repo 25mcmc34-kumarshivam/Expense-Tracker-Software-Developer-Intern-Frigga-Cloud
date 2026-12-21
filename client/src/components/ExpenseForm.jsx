@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { cloneElement, useEffect, useId, useRef, useState } from 'react';
 import { CATEGORIES } from '../constants';
 import { todayLocal } from '../utils/format';
 
@@ -68,18 +68,33 @@ export default function ExpenseForm({ initial, onSave, onCancel }) {
     }
   };
 
-  const field = (name, label, input) => (
-    <label className="field">
-      <span>{label}</span>
-      {input}
-      {errors[name] && <span className="field-error">{errors[name]}</span>}
-    </label>
-  );
+  const idPrefix = useId();
+
+  // Renders a label, the input and its error message. The error sits outside the
+  // <label> (so it is not read as part of the field's name) and is linked to the
+  // input with aria-describedby. cloneElement adds the id/aria props to every
+  // input here, so no field can forget them.
+  const field = (name, label, input) => {
+    const inputId = `${idPrefix}-${name}`;
+    const errorId = `${inputId}-error`;
+    const error = errors[name];
+    return (
+      <div className="field">
+        <label htmlFor={inputId}>{label}</label>
+        {cloneElement(input, {
+          id: inputId,
+          'aria-invalid': Boolean(error),
+          'aria-describedby': error ? errorId : undefined,
+        })}
+        {error && <span id={errorId} className="field-error">{error}</span>}
+      </div>
+    );
+  };
 
   return (
     <form ref={formRef} className={`card form ${isEdit ? 'form-editing' : ''}`} onSubmit={handleSubmit} noValidate>
       <h2>{isEdit ? 'Edit expense' : 'Add expense'}</h2>
-      {formError && <div className="alert alert-error">{formError}</div>}
+      {formError && <div className="alert alert-error" role="alert">{formError}</div>}
 
       {field('title', 'Title', (
         <input value={values.title} onChange={update('title')} placeholder="e.g. Groceries" maxLength={100} />

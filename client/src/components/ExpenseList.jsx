@@ -2,7 +2,7 @@ import { CATEGORY_COLORS } from '../constants';
 import { formatDate, formatMoney } from '../utils/format';
 
 export default function ExpenseList({ result, loading, error, editingId, onEdit, onDelete, onPageChange }) {
-  if (error) return <div className="alert alert-error">{error}</div>;
+  if (error) return <div className="alert alert-error" role="alert">{error}</div>;
   if (!result) return <p className="muted">Loading expenses…</p>;
 
   const { data: items, pagination } = result;
@@ -25,8 +25,8 @@ export default function ExpenseList({ result, loading, error, editingId, onEdit,
             </div>
             <span className="expense-amount">{formatMoney(e.amount)}</span>
             <div className="expense-actions">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onEdit(e)}>Edit</button>
-              <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => onDelete(e)}>Delete</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onEdit(e)} aria-label={`Edit ${e.title}`}>Edit</button>
+              <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => onDelete(e)} aria-label={`Delete ${e.title}`}>Delete</button>
             </div>
           </li>
         ))}
