@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const ApiError = require('../utils/ApiError');
-const { CATEGORIES, MONTH_REGEX, MAX_AMOUNT } = require('../config/constants');
+const { CATEGORIES, MONTH_REGEX, MAX_AMOUNT, SORT_KEYS, MAX_PAGE } = require('../config/constants');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -81,10 +81,25 @@ function validateObjectId(req, res, next) {
   next();
 }
 
-// Validates ?month=YYYY-MM, ?category=, ?page=, ?limit= on list/summary routes.
+// Validates the query string of list/summary routes:
+// ?month=YYYY-MM, ?category=, ?search=, ?sort=, ?page=, ?limit=
 function validateListQuery(req, res, next) {
-  const { month, category, page, limit } = req.query;
   const errors = {};
+
+  // A repeated key (?search=a&search=b) arrives as an array. Every parameter
+  // must be a single string, otherwise later code like search.trim() would crash.
+  for (const [key, value] of Object.entries(req.query)) {
+    if (typeof value !== 'string') errors[key] = `${key} must be a single value`;
+  }
+  if (Object.keys(errors).length > 0) {
+    return next(ApiError.badRequest('Invalid query parameters', errors));
+  }
+
+  const { month, category, search, sort, page, limit } = req.query;
+  const isIntInRange = (value, min, max) => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= min && n <= max;
+  };
 
   if (month !== undefined && !MONTH_REGEX.test(month)) {
     errors.month = 'Month must be in YYYY-MM format';
@@ -92,10 +107,16 @@ function validateListQuery(req, res, next) {
   if (category !== undefined && category !== '' && !CATEGORIES.includes(category)) {
     errors.category = 'Invalid category';
   }
-  if (page !== undefined && !(Number.isInteger(Number(page)) && Number(page) >= 1)) {
-    errors.page = 'Page must be a positive integer';
+  if (search !== undefined && search.length > 100) {
+    errors.search = 'Search must be at most 100 characters';
   }
-  if (limit !== undefined && !(Number.isInteger(Number(limit)) && Number(limit) >= 1 && Number(limit) <= 100)) {
+  if (sort !== undefined && sort !== '' && !SORT_KEYS.includes(sort)) {
+    errors.sort = `Sort must be one of: ${SORT_KEYS.join(', ')}`;
+  }
+  if (page !== undefined && !isIntInRange(page, 1, MAX_PAGE)) {
+    errors.page = `Page must be an integer between 1 and ${MAX_PAGE}`;
+  }
+  if (limit !== undefined && !isIntInRange(limit, 1, 100)) {
     errors.limit = 'Limit must be an integer between 1 and 100';
   }
 

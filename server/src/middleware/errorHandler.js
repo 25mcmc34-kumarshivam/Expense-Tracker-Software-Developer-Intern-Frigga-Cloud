@@ -27,8 +27,11 @@ function errorHandler(err, req, res, next) {
   }
 
   if (status >= 500) {
+    // Log the real error on the server, but never send internal details
+    // (stack traces, library messages) to the client.
     console.error(err);
-    if (process.env.NODE_ENV === 'production') message = 'Internal server error';
+    message = 'Internal server error';
+    details = undefined;
   }
 
   res.status(status).json({ error: { message, ...(details && { details }) } });

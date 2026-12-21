@@ -26,7 +26,7 @@ function buildFilter({ month, category, search }) {
   }
   if (category) filter.category = category;
   if (search && search.trim()) {
-    filter.title = { $regex: escapeRegex(search.trim().slice(0, 100)), $options: 'i' };
+    filter.title = { $regex: escapeRegex(search.trim()), $options: 'i' };
   }
   return filter;
 }

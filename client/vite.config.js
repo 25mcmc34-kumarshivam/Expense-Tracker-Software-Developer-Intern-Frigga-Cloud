@@ -8,7 +8,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:5000',
+      // 127.0.0.1 (not "localhost") because the API listens on IPv4 loopback only.
+      '/api': 'http://127.0.0.1:5000',
     },
   },
 });

@@ -284,3 +284,44 @@ describe('edge cases from bug-hunt review', () => {
     assert.ok(res.body.error.details.month);
   });
 });
+
+// Findings from the Code0 Security Reviewer, each reproduced by hand first.
+describe('security review fixes', () => {
+  test('repeated query keys (arrays) return 400 instead of crashing with 500', async () => {
+    const res = await request(app).get('/api/expenses?search=a&search=b');
+    assert.equal(res.status, 400);
+    assert.ok(res.body.error.details.search);
+
+    const summary = await request(app).get('/api/expenses/summary?month=2026-12&month=2026-11');
+    assert.equal(summary.status, 400);
+  });
+
+  test('page is capped, and unknown sort values are rejected', async () => {
+    await request(app).get('/api/expenses?page=100000000000000000000').expect(400);
+    await request(app).get('/api/expenses?page=1001').expect(400);
+    await request(app).get('/api/expenses?page=1000').expect(200);
+    await request(app).get('/api/expenses?sort=__proto__').expect(400);
+  });
+
+  test('overly long search is rejected', async () => {
+    await request(app).get(`/api/expenses?search=${'a'.repeat(101)}`).expect(400);
+  });
+
+  test('unexpected errors return a generic 500 message without internal details', async () => {
+    const original = Expense.find;
+    Expense.find = () => {
+      throw new Error('secret internal detail');
+    };
+    const errorLog = console.error;
+    console.error = () => {}; // keep test output clean
+    try {
+      const res = await request(app).get('/api/expenses');
+      assert.equal(res.status, 500);
+      assert.equal(res.body.error.message, 'Internal server error');
+      assert.doesNotMatch(JSON.stringify(res.body), /secret/);
+    } finally {
+      Expense.find = original;
+      console.error = errorLog;
+    }
+  });
+});

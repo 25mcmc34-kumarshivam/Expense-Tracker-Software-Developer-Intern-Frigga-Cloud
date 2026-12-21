@@ -6,6 +6,9 @@ const createApp = require('./app');
 const { connectDB, disconnectDB } = require('./config/db');
 
 const PORT = Number(process.env.PORT) || 5000;
+// Listen on localhost only by default, so the API (which has no login) is not
+// reachable from other devices on the network. Set HOST=0.0.0.0 when deploying.
+const HOST = process.env.HOST || '127.0.0.1';
 
 async function start() {
   let mongoUri = process.env.MONGO_URI;
@@ -25,8 +28,8 @@ async function start() {
     const { seedDatabase } = require('./seed');
     console.log(`Loaded ${await seedDatabase()} sample expenses`);
   }
-  const server = createApp().listen(PORT, () => {
-    console.log(`API listening on http://localhost:${PORT}`);
+  const server = createApp().listen(PORT, HOST, () => {
+    console.log(`API listening on http://${HOST}:${PORT}`);
   });
 
   const shutdown = async () => {
