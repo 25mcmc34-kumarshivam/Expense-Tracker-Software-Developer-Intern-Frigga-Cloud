@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const ApiError = require('../utils/ApiError');
-const { CATEGORIES, MONTH_REGEX } = require('../config/constants');
+const { CATEGORIES, MONTH_REGEX, MAX_AMOUNT } = require('../config/constants');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -10,6 +10,15 @@ function parseDateOnly(value) {
   const date = new Date(`${value}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
   return date;
+}
+
+// Accepts only a real number or a numeric string ("12.5"). Anything else
+// (booleans, arrays, objects, "") returns NaN, so Number(true) === 1 or
+// Number([5]) === 5 can never sneak through as a valid amount.
+function toNumber(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && value.trim() !== '') return Number(value);
+  return NaN;
 }
 
 // Validates and normalises the body for creating/updating an expense.
@@ -24,12 +33,12 @@ function validateExpenseBody(req, res, next) {
     errors.title = 'Title must be at most 100 characters';
   }
 
-  const numericAmount = typeof amount === 'string' && amount.trim() !== '' ? Number(amount) : amount;
-  if (typeof numericAmount !== 'number' || !Number.isFinite(numericAmount)) {
+  const numericAmount = toNumber(amount);
+  if (!Number.isFinite(numericAmount)) {
     errors.amount = 'Amount must be a number';
   } else if (numericAmount <= 0) {
     errors.amount = 'Amount must be greater than 0';
-  } else if (numericAmount > 10000000) {
+  } else if (numericAmount > MAX_AMOUNT) {
     errors.amount = 'Amount is too large';
   }
 
@@ -96,13 +105,22 @@ function validateListQuery(req, res, next) {
   next();
 }
 
+// Used on every /api/budgets/:month route so a bad month is always a 400.
+function validateMonthParam(req, res, next) {
+  if (!MONTH_REGEX.test(req.params.month)) {
+    return next(ApiError.badRequest('Validation failed', { month: 'Month must be in YYYY-MM format' }));
+  }
+  next();
+}
+
 function validateBudgetBody(req, res, next) {
-  const limit = Number(req.body?.limit);
+  const limit = toNumber(req.body?.limit);
   if (!Number.isFinite(limit) || limit < 1) {
     return next(ApiError.badRequest('Validation failed', { limit: 'Budget must be a number of at least 1' }));
   }
-  if (!MONTH_REGEX.test(req.params.month)) {
-    return next(ApiError.badRequest('Validation failed', { month: 'Month must be in YYYY-MM format' }));
+  // Without this cap, a huge value like 1e307 overflows to Infinity when rounded below.
+  if (limit > MAX_AMOUNT) {
+    return next(ApiError.badRequest('Validation failed', { limit: 'Budget is too large' }));
   }
   req.body = { limit: Math.round(limit * 100) / 100 };
   next();
@@ -113,5 +131,6 @@ module.exports = {
   validateObjectId,
   validateListQuery,
   validateBudgetBody,
+  validateMonthParam,
   parseDateOnly,
 };

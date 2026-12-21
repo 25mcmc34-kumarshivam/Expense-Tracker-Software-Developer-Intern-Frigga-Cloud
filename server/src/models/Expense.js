@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { CATEGORIES } = require('../config/constants');
+const { CATEGORIES, MAX_AMOUNT } = require('../config/constants');
 
 const expenseSchema = new mongoose.Schema(
   {
@@ -13,7 +13,7 @@ const expenseSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Amount is required'],
       min: [0.01, 'Amount must be greater than 0'],
-      max: [10000000, 'Amount is too large'],
+      max: [MAX_AMOUNT, 'Amount is too large'],
     },
     category: {
       type: String,

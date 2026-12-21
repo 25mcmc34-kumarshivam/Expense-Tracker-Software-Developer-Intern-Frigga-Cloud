@@ -1,12 +1,8 @@
 const Budget = require('../models/Budget');
 const ApiError = require('../utils/ApiError');
-const { MONTH_REGEX } = require('../config/constants');
 
 // GET /api/budgets/:month
 async function getBudget(req, res) {
-  if (!MONTH_REGEX.test(req.params.month)) {
-    throw ApiError.badRequest('Month must be in YYYY-MM format');
-  }
   const budget = await Budget.findOne({ month: req.params.month }).lean();
   res.json({ data: budget }); // null when no budget is set
 }

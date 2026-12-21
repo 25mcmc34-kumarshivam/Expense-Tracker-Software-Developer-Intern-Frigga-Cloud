@@ -236,3 +236,51 @@ describe('summary & budget', () => {
     assert.equal(after.body.data, null);
   });
 });
+
+// Edge cases reported by the Code0 Bug Hunter review, each checked by hand first.
+describe('edge cases from bug-hunt review', () => {
+  test('oversized JSON body returns 413, not 500 (reported issue was a false alarm)', async () => {
+    const res = await request(app)
+      .post('/api/expenses')
+      .set('Content-Type', 'application/json')
+      .send(`{"x":"${'a'.repeat(10240)}"}`);
+    assert.equal(res.status, 413);
+  });
+
+  test('budget limit too large (would overflow to Infinity) is rejected', async () => {
+    const res = await request(app)
+      .put('/api/budgets/2026-01')
+      .set('Content-Type', 'application/json')
+      .send('{"limit":1e307}');
+    assert.equal(res.status, 400);
+    assert.match(res.body.error.details.limit, /too large/);
+    assert.equal(await Budget.countDocuments(), 0);
+  });
+
+  test('budget limit must be a number, not a boolean or array', async () => {
+    for (const limit of [true, [5], { n: 5 }, '', null]) {
+      const res = await request(app).put('/api/budgets/2026-02').send({ limit });
+      assert.equal(res.status, 400, `limit ${JSON.stringify(limit)} should be rejected`);
+    }
+    assert.equal(await Budget.countDocuments(), 0);
+
+    const ok = await request(app).put('/api/budgets/2026-02').send({ limit: '2500.5' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.data.limit, 2500.5);
+  });
+
+  test('expense amount must be a number, not a boolean or array', async () => {
+    for (const amount of [true, [100]]) {
+      const res = await request(app).post('/api/expenses').send({ ...validExpense, amount });
+      assert.equal(res.status, 400, `amount ${JSON.stringify(amount)} should be rejected`);
+    }
+  });
+
+  test('invalid month is a 400 on every budget route, including DELETE', async () => {
+    await request(app).get('/api/budgets/2026-13').expect(400);
+    await request(app).put('/api/budgets/2026-13').send({ limit: 100 }).expect(400);
+    const res = await request(app).delete('/api/budgets/2026-13');
+    assert.equal(res.status, 400);
+    assert.ok(res.body.error.details.month);
+  });
+});

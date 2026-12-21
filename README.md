@@ -54,7 +54,7 @@ expense-tracker/
 │   │   ├── controllers/           # Request handlers, aggregation for the summary
 │   │   ├── middleware/            # validate.js (input validation), errorHandler.js
 │   │   └── utils/                 # ApiError, date helpers
-│   └── tests/api.test.js          # 19 API + database tests
+│   └── tests/api.test.js          # 24 API + database tests
 └── client/
     └── src/
         ├── App.jsx                # Page state: month, filters, page, editing item
@@ -159,12 +159,13 @@ cd server
 npm test
 ```
 
-There are 19 tests, which run against a throwaway in-memory MongoDB. They cover:
+There are 24 tests, which run against a throwaway in-memory MongoDB. They cover:
 
 - **Create**: the record is saved in the DB; text is trimmed, the amount rounded and unknown fields dropped; missing or invalid fields return 400 with per-field details; future dates and malformed JSON are rejected.
 - **Read / update / delete**: a valid id works, an unknown id returns 404, an invalid id returns 400; a rejected update leaves the record unchanged; deleting twice returns 404.
 - **List**: month filter, category filter, case-insensitive search including special characters, sorting, pagination metadata, and invalid query parameters.
 - **Summary and budget**: category totals and percentages, budget over-spend (negative remaining), months with no data filled with 0, budget upsert without duplicates, and validation.
+- **Edge cases** from the Code0 bug-hunt review: oversized body returns 413, huge budget values are rejected, booleans and arrays are not accepted as numbers, and a bad month is a 400 on every budget route.
 
 **Manual end-to-end checks in the browser:** empty-form validation messages, adding an expense (summary, category breakdown and toast update), search, editing (row highlight, form pre-filled, amount updated), and deleting (totals recalculated).
 
@@ -174,6 +175,7 @@ There are 19 tests, which run against a throwaway in-memory MongoDB. They cover:
 2. **`npm --prefix server run dev:memory` tried to download an 880 MB MongoDB binary**, and `.env` was not loaded, when started from another folder. Both paths were resolved relative to the current working directory. They are now resolved relative to `server/src`.
 3. **The debounced search and the toast timer restarted on every parent render**, because new callback functions were created each render. Fixed with `useCallback`.
 4. **On small screens, clicking Edit did nothing visible**, because the form was off-screen. The form now scrolls into view when editing starts.
+5. **Budget validation accepted non-numbers and huge values.** `Number(true)` is 1 and `Number([5])` is 5, so these were saved as budgets, and `1e307` overflowed to `Infinity` when rounded. This was found with Code0's Bug Hunter (see below) and fixed with a strict `toNumber()` helper and a maximum limit.
 
 ## Known limitations
 
@@ -195,7 +197,7 @@ I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?
 | # | Task | How Code0 helped | What I verified myself | Outcome |
 |---|---|---|---|---|
 | 1 | **Tracing the "Add expense" flow end to end** (CodeZero Chat, Copilot provider) | Traced the request across 9 files in about 1 minute, from `ExpenseForm.handleSubmit` → `App.handleSave` → `api/client.js` → route → `validateExpenseBody` → `createExpense` → `Expense` model, plus the error path back to the form fields. It also flagged an unrelated uncommitted change. | Opened each file and function it named. Found 3 inaccuracies: it said "$10,000,000" (the app uses ₹), listed `App` before `ExpenseForm`, and **missed the Vite dev proxy** (`vite.config.js`, `/api` → `:5000`) and the CORS middleware. | Confirmed that validation runs on both client and server and that API errors map to form fields. No code change needed. [Screenshot](docs/screenshots/code0-task1.png) |
-| 2 | _e.g. Debugging the blank-page crash in `ExpenseList` (pagination lost in `useApi`)_ | _…_ | _Reproduced it in the browser, checked the API response shape_ | _…_ |
+| 2 | **Bug hunt on validation and error handling** (Bug Hunter agent) | Spawned its Bug Hunter agent on `validate.js` and `errorHandler.js`. It reported 4 edge cases with example requests: oversized body returning 500, budget `1e307` overflowing to Infinity, `limit: true` accepted as 1, and DELETE with a bad month returning 404. | Sent every example request to the API. **3 were real, 1 was a false alarm**: oversized bodies already return 413, because Express sets `statusCode`. I also found a case it missed: `limit: [5]` (an array) was accepted too. | Added a `toNumber()` helper, a `MAX_AMOUNT` cap and a `validateMonthParam` middleware via `router.param`, plus 5 regression tests (24/24 passing). [Screenshot](docs/screenshots/code0-task2-bughunt.png) |
 | 3 | _e.g. Writing / reviewing the MongoDB aggregation for the summary endpoint_ | _…_ | _Checked against the summary test with known totals_ | _…_ |
 | 4 | _e.g. Adding edge-case tests (invalid dates, regex special characters)_ | _…_ | _Ran `npm test`, all passing_ | _…_ |
 | 5 | _e.g. Refactoring callbacks with `useCallback` to stop timer resets_ | _…_ | _…_ | _…_ |

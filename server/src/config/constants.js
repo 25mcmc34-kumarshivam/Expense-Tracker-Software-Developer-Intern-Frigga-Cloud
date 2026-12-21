@@ -13,4 +13,7 @@ const CATEGORIES = [
 // Month keys look like "2026-12".
 const MONTH_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-module.exports = { CATEGORIES, MONTH_REGEX };
+// Upper limit for any money value (expense amount or budget), to keep numbers sane.
+const MAX_AMOUNT = 10000000;
+
+module.exports = { CATEGORIES, MONTH_REGEX, MAX_AMOUNT };
