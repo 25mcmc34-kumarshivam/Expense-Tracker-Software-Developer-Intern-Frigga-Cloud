@@ -54,7 +54,9 @@ expense-tracker/
 │   │   ├── controllers/           # Request handlers, aggregation for the summary
 │   │   ├── middleware/            # validate.js (input validation), errorHandler.js
 │   │   └── utils/                 # ApiError, date helpers
-│   └── tests/api.test.js          # 28 API + database tests
+│   └── tests/
+│       ├── api.test.js            # 28 API + database tests
+│       └── utils.test.js          # 7 unit tests for date helpers
 └── client/
     └── src/
         ├── App.jsx                # Page state: month, filters, page, editing item
@@ -159,13 +161,14 @@ cd server
 npm test
 ```
 
-There are 28 tests, which run against a throwaway in-memory MongoDB. They cover:
+There are 35 tests: 28 API tests that run against a throwaway in-memory MongoDB, and 7 unit tests for the date helpers. They cover:
 
 - **Create**: the record is saved in the DB; text is trimmed, the amount rounded and unknown fields dropped; missing or invalid fields return 400 with per-field details; future dates and malformed JSON are rejected.
 - **Read / update / delete**: a valid id works, an unknown id returns 404, an invalid id returns 400; a rejected update leaves the record unchanged; deleting twice returns 404.
 - **List**: month filter, category filter, case-insensitive search including special characters, sorting, pagination metadata, and invalid query parameters.
 - **Summary and budget**: category totals and percentages, budget over-spend (negative remaining), months with no data filled with 0, budget upsert without duplicates, and validation.
 - **Edge cases** from the Code0 bug-hunt review: oversized body returns 413, huge budget values are rejected, booleans and arrays are not accepted as numbers, and a bad month is a 400 on every budget route.
+- **Date helpers** (unit tests): month ranges across December→January, leap years including the century rule (2000 vs 2100), and rejection of impossible dates like `2027-02-29`, with "now" frozen using `mock.timers`.
 - **Security** (from the Code0 security review): repeated query keys, oversized pages and unknown sort values are rejected with 400, and unexpected 500 errors never expose internal messages.
 
 **Manual end-to-end checks in the browser:** empty-form validation messages, adding an expense (summary, category breakdown and toast update), search, editing (row highlight, form pre-filled, amount updated), and deleting (totals recalculated).
@@ -201,7 +204,7 @@ I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?
 | 1 | **Tracing the "Add expense" flow end to end** (CodeZero Chat, Copilot provider) | Traced the request across 9 files in about 1 minute, from `ExpenseForm.handleSubmit` → `App.handleSave` → `api/client.js` → route → `validateExpenseBody` → `createExpense` → `Expense` model, plus the error path back to the form fields. It also flagged an unrelated uncommitted change. | Opened each file and function it named. Found 3 inaccuracies: it said "$10,000,000" (the app uses ₹), listed `App` before `ExpenseForm`, and **missed the Vite dev proxy** (`vite.config.js`, `/api` → `:5000`) and the CORS middleware. | Confirmed that validation runs on both client and server and that API errors map to form fields. No code change needed. [Screenshot](docs/screenshots/code0-task1.png) |
 | 2 | **Bug hunt on validation and error handling** (Bug Hunter agent) | Spawned its Bug Hunter agent on `validate.js` and `errorHandler.js`. It reported 4 edge cases with example requests: oversized body returning 500, budget `1e307` overflowing to Infinity, `limit: true` accepted as 1, and DELETE with a bad month returning 404. | Sent every example request to the API. **3 were real, 1 was a false alarm**: oversized bodies already return 413, because Express sets `statusCode`. I also found a case it missed: `limit: [5]` (an array) was accepted too. | Added a `toNumber()` helper, a `MAX_AMOUNT` cap and a `validateMonthParam` middleware via `router.param`, plus 5 regression tests (24/24 passing). [Screenshot](docs/screenshots/code0-task2-bughunt.png) |
 | 3 | **Security review of the API** (Security Reviewer agent) | Reviewed `server/src` for NoSQL/regex injection, body size, CORS and error leaks. It confirmed injection was already prevented (body allowlist, escaped regex) and reported no auth with possible network exposure, unbounded `page`, a 500 on repeated `?search=` keys that leaks the internal error text, and the oversized body returning 500. | Reproduced every finding. 3 were real, but **the 413 claim was a false alarm again** (Code0 repeated its Task 2 mistake). I also checked the server was reachable on my LAN IP. | Bound the server to `127.0.0.1` by default (`HOST` env) and confirmed the LAN IP is refused. Added strict query validation (single values, page ≤ 1000, search ≤ 100 chars, known sort keys) and generic 500 messages. 4 new tests (28/28). [Screenshot](docs/screenshots/code0-task3-security.png) |
-| 4 | _e.g. Adding edge-case tests (invalid dates, regex special characters)_ | _…_ | _Ran `npm test`, all passing_ | _…_ |
+| 4 | **Unit tests for date helpers** (Test Writer agent) | Read the existing tests to match their style, then wrote `tests/utils.test.js`: 7 tests for `currentMonth`, `monthRange`, `previousMonths` and `parseDateOnly` (December→January boundaries, leap days, invalid inputs). It ran them itself: 7 passed. | Reviewed each assertion. I suspected the leap-year test was weak, then **disproved that myself** by temporarily breaking `monthRange`: the test still caught it. Replaced its hand-written global `Date` override with node:test's built-in `mock.timers`, and added century leap-year cases (2000 / 2100). | 7 new unit tests; `npm test` 35/35 passing. [Screenshot](docs/screenshots/code0-task4-tests.png) |
 | 5 | _e.g. Refactoring callbacks with `useCallback` to stop timer resets_ | _…_ | _…_ | _…_ |
 
 ### Takeaways
