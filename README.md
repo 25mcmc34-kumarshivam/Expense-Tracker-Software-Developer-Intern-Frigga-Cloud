@@ -194,7 +194,7 @@ I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?
 
 | # | Task | How Code0 helped | What I verified myself | Outcome |
 |---|---|---|---|---|
-| 1 | _e.g. Understanding the request flow from route → validation → controller → model_ | _…_ | _…_ | _…_ |
+| 1 | **Tracing the "Add expense" flow end to end** (CodeZero Chat, Copilot provider) | Traced the request across 9 files in about 1 minute, from `ExpenseForm.handleSubmit` → `App.handleSave` → `api/client.js` → route → `validateExpenseBody` → `createExpense` → `Expense` model, plus the error path back to the form fields. It also flagged an unrelated uncommitted change. | Opened each file and function it named. Found 3 inaccuracies: it said "$10,000,000" (the app uses ₹), listed `App` before `ExpenseForm`, and **missed the Vite dev proxy** (`vite.config.js`, `/api` → `:5000`) and the CORS middleware. | Confirmed that validation runs on both client and server and that API errors map to form fields. No code change needed. [Screenshot](docs/screenshots/code0-task1.png) |
 | 2 | _e.g. Debugging the blank-page crash in `ExpenseList` (pagination lost in `useApi`)_ | _…_ | _Reproduced it in the browser, checked the API response shape_ | _…_ |
 | 3 | _e.g. Writing / reviewing the MongoDB aggregation for the summary endpoint_ | _…_ | _Checked against the summary test with known totals_ | _…_ |
 | 4 | _e.g. Adding edge-case tests (invalid dates, regex special characters)_ | _…_ | _Ran `npm test`, all passing_ | _…_ |
